@@ -6,6 +6,7 @@ from abc import abstractmethod
 from socketserver import BaseRequestHandler
 
 from ..event import SIAEvent
+from ..utils import has_binary_crc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -18,12 +19,15 @@ class BaseSIAHandler(BaseRequestHandler):
     def handle_raw_line(self, raw: bytes) -> None:
         """Handle the line."""
         while len(raw) > 0:
-            splitter = raw.find(b"\r")
+            # A binary CRC can contain a \r, so skip it when looking for the end.
+            binary_crc = has_binary_crc(raw)
+            splitter = raw.find(b"\r", 3 if binary_crc else 0)
             if splitter == -1:
                 data = raw
                 raw = b""
             else:  # pragma: no cover
-                data = raw[1:splitter]
+                # Keep the leading \n for a binary CRC, it is needed to detect it.
+                data = raw[0 if binary_crc else 1 : splitter]
                 raw = raw[splitter + 1 :]
             # decoded_line = line.decode("ascii", errors="ignore")
             event = self.server.parse_and_check_event(data)  # type: ignore
