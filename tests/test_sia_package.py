@@ -23,7 +23,7 @@ from pysiaalarm.sync.handler import SIATCPHandler, SIAUDPHandler
 from pysiaalarm.utils import Counter
 
 from tests.test_alarm import send_messages
-from tests.test_utils import ACCOUNT, KEY, HOST, create_test_line
+from tests.test_utils import ACCOUNT, KEY, HOST, crc_calc, create_test_line
 from tests.test_sia_package_cases import *  # pylint: disable=W0614
 
 
@@ -366,6 +366,16 @@ class testSIA(object):
         else:
             assert event.account == ACCOUNT
             assert event.code == "RP" if msg_type == "NULL" else code
+
+    @pytest.mark.parametrize("qualifier, code", [("1", "WA"), ("3", "WH")])
+    def test_adm_water_leakage(self, qualifier, code):
+        """Test that Contact ID event 154 (water leakage) is mapped."""
+        content = f'"ADM-CID"0001L0#{ACCOUNT}[|{qualifier}154 00 001]'
+        line = f"{crc_calc(content)}{len(content):04X}{content}"
+        event = SIAEvent.from_line(line)
+        assert event.valid_message
+        assert event.code == code
+        assert event.sia_code.code == code
 
     def test_accounts_get_set(self, account_list, unused_tcp_port):
         """Test the account getting and setting."""
