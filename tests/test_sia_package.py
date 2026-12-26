@@ -475,6 +475,25 @@ class testSIA(object):
         response = event.create_response().decode("ascii")
         assert f"#{ACCOUNT}[AB" in response
 
+    @pytest.mark.parametrize("receiver", ["", "R1"])
+    @pytest.mark.parametrize("key", [None, KEY])
+    @pytest.mark.parametrize(
+        "code, old, start",
+        [
+            ("RP", False, 'ACK"7654{}L0#1111['),
+            ("ZX", False, 'DUH"7654{}L0#1111['),
+            ("RP", True, 'NAK"0000{}L0A0['),
+        ],
+    )
+    def test_receiver_in_response(self, receiver, key, code, old, start):
+        """Test that the receiver is only in the response if it was in the message."""
+        line = create_test_line(ACCOUNT, key, code, use_fixed_time=old)
+        line = line.replace("7654L0", f"7654{receiver}L0")
+        event = SIAEvent.from_line(line, {ACCOUNT: SIAAccount(ACCOUNT, key)})
+        event.msg_crc = event.calc_crc
+        response = event.create_response().decode("ascii")
+        assert response[9:].lstrip('"*').startswith(start.format(receiver))
+
     def test_default_account_fallback(self):
         """Test using the default account when no direct match exists."""
         default_account = SIAAccount("", KEY)
