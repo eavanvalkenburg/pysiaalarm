@@ -27,6 +27,7 @@ from .utils import (
     SIAXData,
     XDATA,
     _get_matcher,
+    hex_crc_to_binary,
 )
 
 _LOGGER = logging.getLogger(__name__)
@@ -70,6 +71,8 @@ class BaseEvent(ABC):
     extended_data: list[SIAXData] | None = None
     sia_account: SIAAccount | None = field(repr=False, default=None)
     sia_code: SIACode | None = field(default=None, repr=False)
+    # True if the CRC was sent as 2 binary bytes, the response then does the same.
+    binary_crc: bool = field(default=False, repr=False)
 
     # Parse flags
     _content_parsed: bool = field(init=False, default=False, repr=False)
@@ -358,7 +361,8 @@ class SIAEvent(BaseEvent):
             res = f'"*{response_type.value}"{self.sequence}{self.receiver}{self.line}#{self.account}[{self.sia_account.response_qualifier}{encrypted_content}'
         header = ("%04x" % len(res)).upper()
         new_crc = self._crc_calc(res)
-        return f"\n{new_crc}{header}{res}\r".encode("ascii")
+        response = f"\n{new_crc}{header}{res}\r".encode("ascii")
+        return hex_crc_to_binary(response) if self.binary_crc else response
 
     def decrypt_content(self) -> None:
         """Decrypt the content, if encrypted account, otherwise pass back the event."""
@@ -524,7 +528,8 @@ class NAKEvent(BaseEvent):
         """
         res = f'"NAK"0000L0R0A0[]{self._get_timestamp()}'
         header = ("%04x" % len(res)).upper()
-        return f"\n{self._crc_calc(res)}{header}{res}\r".encode("ascii")
+        response = f"\n{self._crc_calc(res)}{header}{res}\r".encode("ascii")
+        return hex_crc_to_binary(response) if self.binary_crc else response
 
 
 EventsType = Union[SIAEvent, OHEvent, NAKEvent]

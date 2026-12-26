@@ -17,7 +17,7 @@ from .const import (
 )
 from .errors import EventFormatError, NoAccountError
 from .event import NAKEvent, OHEvent, SIAEvent, EventsType
-from .utils import Counter, ResponseType
+from .utils import Counter, ResponseType, binary_crc_to_hex, has_binary_crc
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,6 +56,10 @@ class BaseSIAServer(ABC):
             ResponseType: The response to send to the alarm.
 
         """
+        # Detect on the raw bytes, a binary CRC can contain whitespace or non-ascii.
+        binary_crc = has_binary_crc(data)
+        if binary_crc:
+            data = binary_crc_to_hex(data)
         line = str.strip(data.decode("ascii", errors="ignore"))
         if not line:
             return None
@@ -64,11 +68,12 @@ class BaseSIAServer(ABC):
             event = SIAEvent.from_line(line, self.accounts)
         except NoAccountError as exc:
             self.log_and_count(COUNTER_ACCOUNT, line, exception=exc)
-            return NAKEvent()
+            return NAKEvent(binary_crc=binary_crc)
         except EventFormatError as exc:
             self.log_and_count(COUNTER_FORMAT, line, exception=exc)
-            return NAKEvent()
+            return NAKEvent(binary_crc=binary_crc)
 
+        event.binary_crc = binary_crc
         if isinstance(event, OHEvent):
             return event  # pragma: no cover
         if not event.valid_message:
