@@ -31,13 +31,19 @@ main_regex = r"""
 """
 MAIN_MATCHER = re.compile(main_regex, re.X)
 
+# The AlphaVision XL sends a text between carets after the id or ri, before the code:
+# [#0001|Nid1036^Guest 1         ^/DG6204^3rd floor       ^]
+# It can also send a number before the N: [#0001|0|NRP]
 sia_content_regex = r"""
 [#]?(?P<account>[A-Fa-f0-9]{3,16})?
 [|]?
+(?:\d+[|])?
 [N]?
 (?:ti)?(?:(?<=ti)(?P<ti>\d{2}:\d{2}))?\/?
-(?:id)?(?:(?<=id)(?P<id>\d*))?\/?
-(?:ri)?(?:(?<=ri)(?P<ri>\d*))?\/?
+(?:id)?(?:(?<=id)(?P<id>\d*))?
+(?:\^[^\^\[\]]*\^(?=\/[a-zA-Z]{2}))?\/?
+(?:ri)?(?:(?<=ri)(?P<ri>\d*))?
+(?:\^[^\^\[\]]*\^(?=\/[a-zA-Z]{2}))?\/?
 (?P<code>[a-zA-Z]{2})?
 (?P<message>.[^\[\]]*)?
 [\]]
