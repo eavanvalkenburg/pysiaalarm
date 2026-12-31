@@ -23,7 +23,14 @@ from pysiaalarm.sync.handler import SIATCPHandler, SIAUDPHandler
 from pysiaalarm.utils import Counter
 
 from tests.test_alarm import send_messages
-from tests.test_utils import ACCOUNT, KEY, HOST, create_test_line
+from tests.test_utils import (
+    ACCOUNT,
+    HOST,
+    KEY,
+    _encrypt_content,
+    crc_calc,
+    create_test_line,
+)
 from tests.test_sia_package_cases import *  # pylint: disable=W0614
 
 
@@ -474,6 +481,68 @@ class testSIA(object):
         event = SIAEvent.from_line(line, {ACCOUNT: account})
         response = event.create_response().decode("ascii")
         assert f"#{ACCOUNT}[AB" in response
+
+    @pytest.mark.parametrize(
+        "content, code, id_, ri, message",
+        [
+            (
+                "Nid1036^Guest 1         ^/DG6204^3rd floor       ^",
+                "DG",
+                "1036",
+                None,
+                "6204^3rd floor       ^",
+            ),
+            (
+                "Nri0001^Head office     ^/CL0015^J. Smith        ^",
+                "CL",
+                None,
+                "0001",
+                "0015^J. Smith        ^",
+            ),
+            (
+                "Nri0001^Head office     ^/OP0015^J. Smith        ^",
+                "OP",
+                None,
+                "0001",
+                "0015^J. Smith        ^",
+            ),
+            (
+                "Nid1036^Guest 1^/ri0001^Head office^/DG6204^3rd floor^",
+                "DG",
+                "1036",
+                "0001",
+                "6204^3rd floor^",
+            ),
+            ("NRP", "RP", None, None, None),
+            ("0|NRP", "RP", None, None, None),
+        ],
+    )
+    @pytest.mark.parametrize("key", [None, KEY])
+    def test_alphavision_xl(self, content, code, id_, ri, message, key):
+        """Test the AlphaVision XL format, with a text before the code."""
+        account = SIAAccount("0001", key)
+        if key:
+            body = _encrypt_content(key, f"|{content}]")
+            line = f'"*SIA-DCS"0598L0#0001[{body}'
+        else:
+            line = f'"SIA-DCS"0598L0#0001[#0001|{content}]'
+        line = f"{crc_calc(line)}{len(line):04X}{line}"
+        event = SIAEvent.from_line(line, {"0001": account})
+        assert event.valid_message
+        assert event.code == code
+        assert event.id == id_
+        assert event.ri == ri
+        assert (event.message or None) == message
+        assert event.response == ResponseType.ACK
+
+    def test_text_without_code(self):
+        """Test that a text without a code after it stays in the message."""
+        line = '"SIA-DCS"0598L0#0001[#0001|Nid1036^Guest 1^]'
+        line = f"{crc_calc(line)}{len(line):04X}{line}"
+        event = SIAEvent.from_line(line, {"0001": SIAAccount("0001")})
+        assert event.code is None
+        assert event.message == "^Guest 1^"
+        assert event.response == ResponseType.DUH
 
     def test_default_account_fallback(self):
         """Test using the default account when no direct match exists."""
